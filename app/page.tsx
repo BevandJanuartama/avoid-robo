@@ -1,8 +1,7 @@
 "use client";
 import React, { useState, useEffect, useRef } from "react";
-import { Radio, Trophy, Heart, Play, Smartphone } from "lucide-react";
+import { Radio, Trophy, Heart, Play } from "lucide-react";
 
-// --- Types ---
 type GameState = "start" | "playing" | "won" | "lost";
 
 interface Obstacle {
@@ -19,36 +18,30 @@ export default function RoboAvoidGame() {
   const [gameState, setGameState] = useState<GameState>("start");
 
   const gameLoopRef = useRef<number | undefined>(undefined);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  // --- Controls (Keyboard & Touch) ---
+  // --- Logika Geser (Touch Move) ---
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (gameState !== "playing" || !containerRef.current) return;
+
+    const touch = e.touches[0];
+    const rect = containerRef.current.getBoundingClientRect();
+    // Hitung posisi horizontal dalam persentase (0-100)
+    const newPos = ((touch.clientX - rect.left) / rect.width) * 100;
+
+    // Batasi agar tidak keluar layar (padding 10%)
+    setPlayerPos(Math.max(10, Math.min(90, newPos)));
+  };
+
+  // --- Kontrol Keyboard (Tetap ada buat di Laptop) ---
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (gameState !== "playing") return;
-      if (e.key === "ArrowLeft") setPlayerPos((p) => Math.max(10, p - 12));
-      if (e.key === "ArrowRight") setPlayerPos((p) => Math.min(90, p + 12));
+      if (e.key === "ArrowLeft") setPlayerPos((p) => Math.max(10, p - 8));
+      if (e.key === "ArrowRight") setPlayerPos((p) => Math.min(90, p + 8));
     };
-
-    // Fungsi untuk kontrol di HP (Tap layar kiri/kanan)
-    const handleTouch = (e: TouchEvent | MouseEvent) => {
-      if (gameState !== "playing") return;
-      const clientX =
-        "touches" in e ? e.touches[0].clientX : (e as MouseEvent).clientX;
-      const screenWidth = window.innerWidth;
-
-      if (clientX < screenWidth / 2) {
-        setPlayerPos((p) => Math.max(10, p - 12)); // Tap Kiri
-      } else {
-        setPlayerPos((p) => Math.min(90, p + 12)); // Tap Kanan
-      }
-    };
-
     window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("touchstart", handleTouch);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("touchstart", handleTouch);
-    };
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [gameState]);
 
   // --- Game Logic ---
@@ -58,13 +51,14 @@ export default function RoboAvoidGame() {
     const moveObstacles = () => {
       setObstacles((prev) => {
         const nextObs = prev
-          .map((obs) => ({ ...obs, top: obs.top + 0.5 }))
+          .map((obs) => ({ ...obs, top: obs.top + 0.6 })) // Kecepatan pelan (Easy)
           .filter((obs) => obs.top < 105);
 
         const passedCount = prev.length - nextObs.length;
-        if (passedCount > 0) setScore((s) => s + 2);
+        if (passedCount > 0) setScore((s) => s + 2); // Skor nambah dikit-dikit
 
         nextObs.forEach((obs) => {
+          // Cek Tabrakan
           if (
             obs.top > 75 &&
             obs.top < 88 &&
@@ -78,7 +72,6 @@ export default function RoboAvoidGame() {
             obs.top = 120;
           }
         });
-
         return nextObs;
       });
 
@@ -88,7 +81,6 @@ export default function RoboAvoidGame() {
           { id: Date.now(), left: Math.random() * 70 + 15, top: -10 },
         ]);
       }
-
       gameLoopRef.current = requestAnimationFrame(moveObstacles);
     };
 
@@ -111,24 +103,29 @@ export default function RoboAvoidGame() {
   };
 
   return (
-    <main className="relative w-full h-[100dvh] bg-zinc-900 overflow-hidden font-sans text-white select-none touch-none">
-      {/* HUD */}
-      <div className="absolute top-6 left-6 z-20 flex gap-4 items-center scale-90 sm:scale-100">
-        <div className="bg-black/60 backdrop-blur-md p-3 rounded-2xl border border-amber-500/30">
-          <p className="text-[10px] text-amber-500 font-bold uppercase">
-            Progress
+    <main
+      ref={containerRef}
+      onTouchMove={handleTouchMove}
+      className="relative w-full h-[100dvh] bg-zinc-950 overflow-hidden font-sans text-white select-none touch-none flex flex-col items-center justify-center"
+      style={{ imageRendering: "auto" }} // Biar gak burem
+    >
+      {/* HUD (Dibuat lebih tajam) */}
+      <div className="absolute top-10 left-6 z-20 flex gap-4 items-center scale-100 origin-left">
+        <div className="bg-black/80 backdrop-blur-xl p-3 rounded-2xl border border-amber-500/40 shadow-2xl">
+          <p className="text-[10px] text-amber-500 font-bold uppercase tracking-widest mb-1">
+            Battery
           </p>
-          <p className="text-2xl font-black">
-            {score}
-            <span className="text-xs text-zinc-500">/100</span>
-          </p>
+          <div className="flex items-end gap-1">
+            <span className="text-3xl font-black leading-none">{score}</span>
+            <span className="text-xs text-zinc-500 mb-1">/100</span>
+          </div>
         </div>
-        <div className="flex gap-1">
+        <div className="flex gap-1 bg-black/40 p-2 rounded-full border border-white/5">
           {[...Array(3)].map((_, i) => (
             <Heart
               key={i}
-              size={24}
-              className={`transition-all ${i < lives ? "text-red-500 fill-red-500" : "text-zinc-800"}`}
+              size={22}
+              className={`transition-all duration-300 ${i < lives ? "text-red-500 fill-red-500" : "text-zinc-800"}`}
             />
           ))}
         </div>
@@ -139,94 +136,103 @@ export default function RoboAvoidGame() {
         <>
           {/* Mobil Kayu (Player) */}
           <div
-            className="absolute bottom-16 transition-all duration-200 ease-out"
+            className="absolute bottom-24 transition-transform duration-75 ease-out"
             style={{ left: `${playerPos}%`, transform: "translateX(-50%)" }}
           >
-            <div className="relative w-28 h-14 bg-[#E5D3B3] rounded-sm border-b-4 border-amber-900/20 shadow-xl">
-              <div className="absolute -top-5 left-3/4 w-6 h-6 bg-zinc-800 rounded-sm">
-                <div className="absolute -top-1 left-1 w-1 h-3 bg-blue-500 rounded-full" />
+            <div className="relative w-32 h-16 bg-[#D4C3A3] rounded-sm border-b-[6px] border-amber-950/30 shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
+              {/* Sensor Atas */}
+              <div className="absolute -top-5 right-2 w-7 h-7 bg-zinc-900 rounded-sm shadow-md border border-white/10">
+                <div className="absolute -top-1 left-2.5 w-2 h-4 bg-blue-500 rounded-full animate-pulse shadow-[0_0_10px_#3b82f6]" />
               </div>
 
-              <div className="flex justify-around items-center h-full px-2 opacity-80">
-                <div className="w-4 h-4 bg-red-600 rounded-t-full shadow-[0_0_8px_red]" />
+              {/* Jendela Geometris */}
+              <div className="flex justify-around items-center h-full px-2">
+                <div className="w-5 h-5 bg-red-600 rounded-t-full shadow-[0_0_15px_red] border border-red-400/50" />
                 <div
-                  className="w-4 h-4 bg-red-600 shadow-[0_0_8px_red]"
+                  className="w-6 h-6 bg-red-600 shadow-[0_0_15px_red] border border-red-400/50"
                   style={{
                     clipPath:
                       "polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)",
                   }}
                 />
-                <div className="w-4 h-4 bg-red-600 rounded-full shadow-[0_0_8px_red]" />
+                <div className="w-5 h-5 bg-red-600 rounded-full shadow-[0_0_15px_red] border border-red-400/50" />
               </div>
 
-              <div className="absolute -bottom-3 left-1 w-7 h-7 bg-white rounded-full border-2 border-amber-600 flex items-center justify-center">
-                <span className="text-[10px]">🌼</span>
+              {/* Roda Bunga (High Detail) */}
+              <div className="absolute -bottom-4 left-2 w-9 h-9 bg-white rounded-full border-[3px] border-amber-700 flex items-center justify-center shadow-lg transform rotate-12">
+                🌼
               </div>
-              <div className="absolute -bottom-3 right-1 w-7 h-7 bg-white rounded-full border-2 border-amber-600 flex items-center justify-center">
-                <span className="text-[10px]">🌼</span>
+              <div className="absolute -bottom-4 right-2 w-9 h-9 bg-white rounded-full border-[3px] border-amber-700 flex items-center justify-center shadow-lg transform -rotate-12">
+                🌼
               </div>
             </div>
           </div>
 
-          {/* Rintangan Sensor */}
+          {/* Sensors (Obstacles) */}
           {obstacles.map((obs) => (
             <div
               key={obs.id}
               className="absolute flex flex-col items-center translate-x-[-50%]"
               style={{ top: `${obs.top}%`, left: `${obs.left}%` }}
             >
-              <Radio size={32} className="text-red-500 animate-pulse" />
-              <div className="w-8 h-1 bg-red-600/20 blur-sm rounded-full mt-1 animate-ping" />
+              <div className="relative">
+                <Radio
+                  size={44}
+                  className="text-red-500 drop-shadow-[0_0_15px_rgba(239,68,68,0.8)]"
+                />
+                <div className="absolute inset-0 bg-red-600 rounded-full blur-2xl opacity-20 animate-ping" />
+              </div>
+              <span className="text-[8px] font-black text-red-500/40 mt-1 bg-red-500/5 px-2 rounded tracking-widest">
+                S-404
+              </span>
             </div>
           ))}
 
-          {/* Label Petunjuk HP */}
-          <div className="absolute bottom-4 w-full text-center text-[10px] text-zinc-600 animate-pulse">
-            TAP KIRI / KANAN UNTUK BELOK
+          <div className="absolute bottom-8 w-full text-center text-[10px] text-zinc-600 font-black tracking-[0.3em] uppercase opacity-50">
+            Geser Jari untuk Menghindar
           </div>
         </>
       )}
 
       {/* Overlays */}
-      <div className="absolute inset-0 flex items-center justify-center p-6 z-30 bg-black/20 backdrop-blur-[2px]">
+      <div className="absolute inset-0 flex items-center justify-center p-6 z-30">
         {gameState === "start" && (
-          <div className="text-center p-8 bg-zinc-900/90 rounded-[2rem] border border-white/10 shadow-2xl">
-            <h1 className="text-4xl font-black mb-2 text-amber-500 italic uppercase">
-              ROBOCAR ESCAPE
+          <div className="text-center p-12 bg-zinc-900/90 backdrop-blur-2xl rounded-[3rem] border border-white/10 shadow-2xl animate-in fade-in zoom-in duration-500">
+            <h1 className="text-5xl font-black mb-3 text-amber-500 tracking-tighter italic drop-shadow-lg">
+              ROBOCAR
             </h1>
-            <p className="text-zinc-400 mb-8 text-sm italic">
-              Tap Layar untuk Menghindar!
+            <p className="text-zinc-400 mb-10 text-sm font-medium tracking-wide">
+              Ready for Gizell? ❤️
             </p>
             <button
               onClick={() => setGameState("playing")}
-              className="bg-amber-600 px-10 py-4 rounded-full font-black text-lg flex items-center gap-2 mx-auto active:scale-90 transition-transform"
+              className="bg-amber-600 hover:bg-amber-500 px-14 py-5 rounded-full font-black text-xl flex items-center gap-3 mx-auto shadow-[0_0_40px_rgba(217,119,6,0.4)] active:scale-95 transition-all"
             >
-              MULAI MAIN <Play size={18} fill="currentColor" />
+              START <Play size={24} fill="currentColor" />
             </button>
           </div>
         )}
 
         {gameState === "won" && (
-          <div className="bg-zinc-900 border-4 border-amber-500 p-8 rounded-[2rem] text-center max-w-xs shadow-2xl animate-in zoom-in">
+          <div className="bg-zinc-900 border-4 border-amber-500 p-12 rounded-[3.5rem] text-center max-w-sm shadow-[0_0_100px_rgba(245,158,11,0.2)] animate-in zoom-in">
             <Trophy
-              size={60}
-              className="mx-auto text-amber-500 mb-4 animate-bounce"
+              size={90}
+              className="mx-auto text-amber-500 mb-6 animate-bounce"
             />
-            <h2 className="text-2xl font-black mb-2 italic text-white uppercase">
-              MISSION CLEAR!
+            <h2 className="text-3xl font-black mb-4 italic text-white leading-tight">
+              YOU DID IT!
             </h2>
-            <p className="text-zinc-400 text-sm mb-6">
-              Proud of you, Gizell! ❤️
+            <p className="text-zinc-400 text-sm mb-8 px-4">
+              Robotnya aman, ujiannya sukses. Waktunya istirahat!
             </p>
-            <div className="bg-amber-500/20 p-4 rounded-xl mb-6 border border-amber-500/50">
-              <p className="text-sm font-bold text-amber-200 uppercase tracking-widest">
-                Reward
+            <div className="bg-amber-500/10 p-5 rounded-3xl mb-8 border border-amber-500/30 shadow-inner">
+              <p className="text-xl font-black text-amber-400 italic tracking-tight">
+                🍦 Es Krim Reward!
               </p>
-              <p className="text-lg font-black text-white">1 Cup Es Krim! 🍦</p>
             </div>
             <button
               onClick={restartGame}
-              className="text-zinc-500 text-xs underline"
+              className="text-zinc-600 hover:text-white text-xs font-bold tracking-widest uppercase transition-colors"
             >
               Main Lagi
             </button>
@@ -234,15 +240,15 @@ export default function RoboAvoidGame() {
         )}
 
         {gameState === "lost" && (
-          <div className="text-center">
-            <h2 className="text-3xl font-black text-red-500 mb-6 italic uppercase">
-              WADUH, NABRAK!
+          <div className="text-center p-12 bg-black/80 backdrop-blur-2xl rounded-[3rem] border border-red-500/30 shadow-2xl animate-in fade-in">
+            <h2 className="text-4xl font-black text-red-600 mb-10 italic uppercase tracking-tighter drop-shadow-lg">
+              OH NO!
             </h2>
             <button
               onClick={restartGame}
-              className="bg-white text-black px-10 py-3 rounded-full font-bold active:scale-90 transition-transform"
+              className="bg-white text-black px-12 py-4 rounded-full font-black text-lg active:scale-95 transition-all shadow-xl"
             >
-              COBA LAGI
+              TRY AGAIN
             </button>
           </div>
         )}
